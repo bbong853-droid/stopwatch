@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>돌격 스탑워치</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+<style>
+/* =========================================================
+   1. 기본 변수 / 리셋
+   ========================================================= */
+:root {
+  --red: #D7141A;
+  --yellow: #FFD200;
+  --black: #0b0b0b;
+  --olive: #4B5320;
+  --panel: rgba(10, 10, 10, .78);
+  --disp: "Black Han Sans", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --digit: "Orbitron", "Consolas", "Courier New", monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { min-height: 100%; }
+body {
+  font-family: var(--disp);
+  color: #fff;
+  background-color: #14110f;
+  /* 먹구름 질감: 겹친 radial-gradient */
+  background-image:
+    radial-gradient(ellipse 60% 40% at 15% 10%, rgba(120,110,100,.45), transparent 70%),
+    radial-gradient(ellipse 70% 45% at 85% 5%,  rgba(90,80,75,.5),  transparent 70%),
+    radial-gradient(ellipse 80% 40% at 50% 100%, rgba(215,20,26,.35), transparent 70%),
+    linear-gradient(#26211e, #0f0d0c);
+  background-attachment: fixed;
+  overflow-x: hidden;
+}
+button { font-family: var(--disp); }
+
+/* =========================================================
+   2. 전체 레이아웃 (모바일 세로 → PC 2단)
+   ========================================================= */
+.app { max-width: 1080px; margin: 0 auto; padding: 12px 14px 28px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 1.15rem; letter-spacing: 1px; color: var(--yellow); text-shadow: 2px 2px 0 #000; }
+.brand svg { width: 34px; height: 34px; }
+.top-actions { display: flex; gap: 8px; align-items: center; }
+.icon-btn {
+  min-width: 48px; height: 48px; padding: 0 12px; border: 3px solid #000; border-radius: 10px;
+  background: var(--yellow); color: #000; font-size: 1rem; cursor: pointer; box-shadow: 0 4px 0 #000;
+}
+.icon-btn:active { transform: translateY(4px); box-shadow: 0 0 0 #000; }
+.rank-badge {
+  display: none; margin-bottom: 10px; padding: 8px 14px; border: 3px solid #000; border-radius: 8px;
+  background: var(--olive); color: var(--yellow); text-align: center; font-size: 1.05rem; box-shadow: 0 4px 0 #000;
+}
+.rank-badge.on { display: block; }
+
+.layout { display: grid; grid-template-columns: 1fr; gap: 14px; }
+@media (min-width: 900px) {
+  .layout { grid-template-columns: 1fr 1fr; align-items: start; gap: 24px; }
+  .stage-col { position: sticky; top: 14px; }
+}
+
+/* =========================================================
+   3. 캐릭터 무대
+   ========================================================= */
+.stage {
+  position: relative; border: 5px solid #000; border-radius: 14px; overflow: hidden;
+  aspect-ratio: 4 / 4.4; min-height: 300px; max-height: 70vh; width: 100%;
+  background:
+    radial-gradient(circle at 50% 110%, rgba(255,150,30,.85), rgba(215,20,26,.55) 35%, transparent 65%),
+    radial-gradient(ellipse 70% 50% at 20% 0%, #6d6560, transparent 70%),
+    radial-gradient(ellipse 70% 50% at 90% 10%, #4f4945, transparent 70%),
+    linear-gradient(#2f2926, #1a1514);
+  box-shadow: 0 6px 0 #000;
+}
+.stage::after { /* 만화 느낌 하프톤 점 */
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .18;
+  background-image: radial-gradient(#000 1px, transparent 1.4px); background-size: 6px 6px;
+}
+.bubble {
+  position: absolute; z-index: 5; left: 50%; top: 10px; transform: translateX(-50%);
+  width: max-content; max-width: 92%; padding: 10px 16px; background: #fff; color: #000;
+  border: 4px solid #000; border-radius: 14px; font-size: clamp(1.05rem, 4.6vw, 1.5rem); text-align: center;
+}
+.bubble::after { /* 말풍선 꼬리 */
+  content: ""; position: absolute; left: 50%; bottom: -16px; margin-left: -10px;
+  border: 10px solid transparent; border-top: 14px solid #000; border-bottom: 0;
+}
+.char { position: absolute; left: 50%; bottom: -4px; transform: translateX(-50%); height: 84%; aspect-ratio: 300 / 360; z-index: 2; }
+.char svg, .char img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.char img { display: none; }
+.char.use-img svg { display: none; }
+.char.use-img img.show { display: block; }
+
+/* 상태별 변화 (SVG 대체 캐릭터) */
+.char [data-pose] { display: none; }
+.char[data-state="idle"]  [data-pose~="idle"],
+.char[data-state="run"]   [data-pose~="run"],
+.char[data-state="shout"] [data-pose~="shout"] { display: inline; }
+.skin { fill: #E8B189; }
+.char[data-state="shout"] .skin { fill: #E5462F; }
+.char[data-state="shout"] { filter: drop-shadow(0 0 18px #ff5a1f) drop-shadow(0 0 40px #D7141A); animation: heat .25s infinite alternate; }
+@keyframes heat { to { filter: drop-shadow(0 0 28px #ffb000) drop-shadow(0 0 60px #ff2a00); transform: translateX(-50%) scale(1.04); } }
+.char[data-state="run"] { animation: bob .5s infinite ease-in-out; }
+@keyframes bob { 50% { transform: translateX(-50%) translateY(-6px); } }
+.char[data-state="idle"] { animation: breathe 3s infinite ease-in-out; }
+@keyframes breathe { 50% { transform: translateX(-50%) scale(1.015); } }
+
+.slogan-pop { /* 시작 구호 */
+  position: absolute; z-index: 6; left: 0; right: 0; top: 42%; text-align: center;
+  font-size: clamp(1.8rem, 9vw, 3rem); color: var(--yellow); -webkit-text-stroke: 2px #000; paint-order: stroke fill;
+  text-shadow: 4px 4px 0 #000; opacity: 0; pointer-events: none;
+}
+.slogan-pop.go { animation: slogan 1.6s ease-out forwards; }
+@keyframes slogan { 0% { opacity: 0; transform: scale(.3) rotate(-6deg); } 15% { opacity: 1; transform: scale(1.15) rotate(-3deg); } 70% { opacity: 1; transform: scale(1) rotate(-3deg); } 100% { opacity: 0; transform: scale(1.1) rotate(-3deg); } }
+
+/* =========================================================
+   4. 시간 표시 / 버튼
+   ========================================================= */
+.panel { background: var(--panel); border: 4px solid #000; border-radius: 14px; padding: 14px; box-shadow: 0 6px 0 #000; }
+.time {
+  text-align: center; font-family: var(--digit); font-weight: 900; color: var(--yellow);
+  font-size: clamp(2.4rem, 13vw, 4.6rem); line-height: 1.1; text-shadow: 0 0 14px rgba(255,210,0,.55), 3px 3px 0 #000;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.time .cs { font-size: .6em; color: var(--red); text-shadow: 0 0 10px rgba(215,20,26,.7), 2px 2px 0 #000; }
+.ticker { margin-top: 8px; height: 1.6em; overflow: hidden; position: relative; border-top: 2px dashed #555; padding-top: 6px; }
+.ticker span { position: absolute; white-space: nowrap; left: 100%; font-size: 1.05rem; color: #ddd; }
+.ticker span.run { animation: scroll 10s linear forwards; }
+.ticker span.still { left: 0; right: 0; text-align: center; animation: none; color: #aaa; }
+@keyframes scroll { from { left: 100%; } to { left: -70%; } }
+
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.btn {
+  min-height: 60px; padding: 8px 6px; border: 4px solid #000; border-radius: 12px; cursor: pointer;
+  font-size: clamp(1.1rem, 4.6vw, 1.45rem); color: #fff; box-shadow: 0 6px 0 #000;
+  transition: transform .06s, box-shadow .06s, filter .2s; user-select: none; touch-action: manipulation;
+}
+.btn:active:not(:disabled) { transform: translateY(6px); box-shadow: 0 0 0 #000; }
+.btn:disabled { filter: grayscale(1) brightness(.6); cursor: not-allowed; }
+.btn.start { grid-column: 1 / -1; min-height: 72px; background: var(--red); font-size: clamp(1.4rem, 6vw, 1.9rem); }
+.btn.start.running { background: var(--yellow); color: #000; }
+.btn.lap { background: var(--olive); }
+.btn.reset { background: #333; }
+
+/* =========================================================
+   5. 구보 기록부
+   ========================================================= */
+.log-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 1.3rem; color: var(--yellow); }
+.log-title small { color: #aaa; font-size: .85rem; }
+.laps { list-style: none; max-height: 340px; overflow-y: auto; }
+.laps li { display: grid; grid-template-columns: 3.2em 1fr 1fr; gap: 6px; align-items: center; padding: 9px 4px; border-bottom: 1px solid #444; }
+.laps .no { color: #bbb; }
+.laps .sp, .laps .tt { font-family: var(--digit); font-weight: 700; font-size: .95rem; }
+.laps .tt { color: #bbb; text-align: right; }
+.laps .tag { grid-column: 1 / -1; justify-self: start; margin-top: -2px; padding: 1px 8px; border: 2px solid #000; border-radius: 5px; font-size: .8rem; }
+.tag.best { background: var(--yellow); color: #000; }
+.tag.worst { background: var(--red); color: #fff; }
+.empty { color: #888; text-align: center; padding: 14px 0; }
+
+/* =========================================================
+   6. 내 기수 설정 (접이식)
+   ========================================================= */
+details.setup { margin-top: 14px; }
+details.setup summary { cursor: pointer; padding: 10px 4px; color: var(--yellow); font-size: 1.1rem; min-height: 44px; }
+.setup .row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+.setup label { width: 5.5em; color: #ccc; font-size: .95rem; }
+.setup input { flex: 1; min-width: 0; height: 46px; padding: 0 10px; border: 3px solid #000; border-radius: 8px; background: #f3f3f3; font-size: 1rem; font-family: inherit; }
+.setup .save { margin-top: 6px; min-height: 52px; width: 100%; background: var(--red); font-size: 1.1rem; }
+
+/* =========================================================
+   7. 기합 이벤트 (전체 화면)
+   ========================================================= */
+#kiap { position: fixed; inset: 0; z-index: 100; display: none; align-items: center; justify-content: center; pointer-events: none; overflow: hidden; }
+#kiap.on { display: flex; }
+#kiap .lines { /* 집중선 */
+  position: absolute; inset: -50%; width: 200%; height: 200%;
+  background: repeating-conic-gradient(from 0deg, rgba(0,0,0,.0) 0 4deg, rgba(0,0,0,.85) 4deg 5.5deg, rgba(255,60,20,.0) 5.5deg 9deg);
+  animation: spin 1.2s linear infinite;
+}
+#kiap .glow { position: absolute; inset: 0; background: radial-gradient(circle, rgba(255,210,0,.15) 20%, rgba(215,20,26,.75) 100%); animation: flash .18s infinite alternate; }
+#kiap .txt {
+  position: relative; max-width: 96vw; text-align: center; font-size: clamp(3.2rem, 17vw, 11rem); line-height: 1.05; color: var(--yellow);
+  -webkit-text-stroke: 6px #000; paint-order: stroke fill; text-shadow: 8px 8px 0 #000, 0 0 40px #D7141A;
+  animation: punch .35s cubic-bezier(.2,2,.4,1) both;
+}
+@keyframes punch { from { transform: scale(.1) rotate(-12deg); opacity: 0; } to { transform: scale(1) rotate(-4deg); opacity: 1; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes flash { to { opacity: .55; } }
+body.shake .app { animation: shake .09s infinite; }
+@keyframes shake { 0% { transform: translate(5px, 3px); } 25% { transform: translate(-6px, -4px); } 50% { transform: translate(4px, -5px); } 75% { transform: translate(-5px, 4px); } 100% { transform: translate(3px, -3px); } }
+
+/* =========================================================
+   8. 움직임 줄이기 설정
+   ========================================================= */
+@media (prefers-reduced-motion: reduce) {
+  body.shake .app { animation: none; }
+  #kiap .lines, #kiap .glow, .char, .char[data-state="shout"], .char[data-state="run"], .char[data-state="idle"] { animation: none !important; }
+  #kiap .txt { animation: none; }
+  .ticker span.run { animation-duration: 30s; }
+  .slogan-pop.go { animation: none; opacity: 1; }
+}
+</style>
+</head>
+<body>
+
+<!-- =========================================================
+     9. 화면 구조
+     ========================================================= -->
+<div class="app">
+  <div class="topbar">
+    <div class="brand">
+      <!-- 자체 제작 문양: 닻 + 별 (공식 휘장 아님) -->
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="18" fill="#D7141A" stroke="#000" stroke-width="3"/>
+        <path d="M20 8 L22.4 13.6 L28.5 14 L23.8 17.9 L25.4 23.8 L20 20.6 L14.6 23.8 L16.2 17.9 L11.5 14 L17.6 13.6Z" fill="#FFD200" stroke="#000" stroke-width="1"/>
+        <path d="M20 24 V33 M14 28 Q14 34 20 34 Q26 34 26 28 M17 26 H23" fill="none" stroke="#FFD200" stroke-width="2.4" stroke-linecap="round"/>
+      </svg>
+      <span>돌격 스탑워치</span>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="muteBtn" aria-label="소리 켜기/끄기">🔊</button>
+    </div>
+  </div>
+
+  <div class="rank-badge" id="rankBadge"></div>
+
+  <div class="layout">
+    <!-- 왼쪽: 캐릭터 -->
+    <div class="stage-col">
+      <div class="stage" id="stage">
+        <div class="bubble" id="bubble">너가 선택한 해병대다!</div>
+        <div class="slogan-pop" id="sloganPop"></div>
+
+        <!-- 캐릭터: idle.png / run.png / shout.png 가 있으면 사용, 없으면 SVG 대체 -->
+        <div class="char" id="char" data-state="idle">
+          <img data-state="idle"  src="idle.png"  alt="대기 중인 해병">
+          <img data-state="run"   src="run.png"   alt="달리는 해병">
+          <img data-state="shout" src="shout.png" alt="기합 넣는 해병">
+
+          <svg viewBox="0 0 300 360" role="img" aria-label="해병 캐릭터">
+            <g stroke="#000" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+              <!-- 몸통: 빨간 티 -->
+              <path d="M18 360 L30 255 Q50 212 110 204 L190 204 Q250 212 270 255 L282 360Z" fill="#D7141A"/>
+              <!-- 목 -->
+              <rect class="skin" x="122" y="168" width="56" height="44" rx="8"/>
+              <path d="M120 206 Q150 232 180 206" fill="#a80d12"/>
+              <!-- 가슴 별 -->
+              <path d="M150 255 l5 11 12 1 -9 8 3 12 -11 -6 -11 6 3 -12 -9 -8 12 -1z" fill="#FFD200" stroke-width="3"/>
+              <!-- 국방색 벨트 -->
+              <rect x="30" y="330" width="240" height="26" fill="#4B5320"/>
+              <rect x="132" y="327" width="36" height="32" rx="4" fill="#FFD200"/>
+
+              <!-- 팔: 대기(팔짱) -->
+              <g data-pose="idle">
+                <path d="M30 255 Q20 300 60 318 L120 300 Q130 270 100 262Z" class="skin"/>
+                <path d="M270 255 Q280 300 240 318 L180 300 Q170 270 200 262Z" class="skin"/>
+                <path d="M62 268 L238 296 Q246 318 226 322 L70 298Z" class="skin"/>
+                <path d="M238 268 L62 296 Q54 318 74 322 L230 298Z" class="skin"/>
+              </g>
+              <!-- 팔: 구보(주먹 쥐고 달림) -->
+              <g data-pose="run">
+                <path d="M34 255 Q0 285 36 320 L70 296 Q56 276 70 258Z" class="skin"/>
+                <ellipse cx="46" cy="316" rx="24" ry="20" class="skin"/>
+                <path d="M266 255 Q300 285 264 320 L230 296 Q244 276 230 258Z" class="skin"/>
+                <ellipse cx="254" cy="316" rx="24" ry="20" class="skin"/>
+              </g>
+              <!-- 팔: 기합(주먹 불끈) -->
+              <g data-pose="shout">
+                <path d="M34 255 Q-4 230 18 190 L60 206 Q50 236 72 258Z" class="skin"/>
+                <ellipse cx="34" cy="184" rx="26" ry="22" class="skin"/>
+                <path d="M266 255 Q304 230 282 190 L240 206 Q250 236 228 258Z" class="skin"/>
+                <ellipse cx="266" cy="184" rx="26" ry="22" class="skin"/>
+              </g>
+
+              <!-- 머리: 각진 얼굴 -->
+              <path class="skin" d="M92 88 Q92 62 150 60 Q208 62 208 88 L212 138 Q208 188 150 198 Q92 188 88 138Z"/>
+              <ellipse class="skin" cx="86" cy="130" rx="10" ry="17"/>
+              <ellipse class="skin" cx="214" cy="130" rx="10" ry="17"/>
+              <!-- 짧게 깎은 머리 -->
+              <path d="M90 100 Q84 50 150 44 Q216 50 210 100 Q196 78 150 78 Q104 78 90 100Z" fill="#111"/>
+
+              <!-- 표정: 대기 -->
+              <g data-pose="idle" fill="none">
+                <path d="M104 112 L136 122" stroke-width="8"/><path d="M196 112 L164 122" stroke-width="8"/>
+                <path d="M110 134 Q122 128 134 134" stroke-width="5"/><path d="M166 134 Q178 128 190 134" stroke-width="5"/>
+                <path d="M128 172 H172" stroke-width="7"/>
+              </g>
+              <!-- 표정: 구보(결연) -->
+              <g data-pose="run" fill="none">
+                <path d="M100 108 L138 126" stroke-width="10"/><path d="M200 108 L162 126" stroke-width="10"/>
+                <circle cx="122" cy="138" r="5" fill="#000"/><circle cx="178" cy="138" r="5" fill="#000"/>
+                <path d="M126 174 Q150 164 174 174" stroke-width="7"/>
+                <path d="M150 140 V156" stroke-width="3"/>
+              </g>
+              <!-- 표정: 기합(절규) -->
+              <g data-pose="shout">
+                <path d="M98 104 L140 128" stroke-width="11" fill="none"/><path d="M202 104 L160 128" stroke-width="11" fill="none"/>
+                <path d="M108 140 L136 140" stroke-width="7" fill="none"/><path d="M164 140 L192 140" stroke-width="7" fill="none"/>
+                <ellipse cx="150" cy="170" rx="32" ry="22" fill="#5a0508"/>
+                <path d="M122 158 H178" stroke="#fff" stroke-width="6" fill="none"/>
+              </g>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- 오른쪽: 시간 / 버튼 / 기록 -->
+    <div class="main-col">
+      <div class="panel">
+        <div class="time" id="time" aria-live="off">00:00<span class="cs">.00</span></div>
+        <div class="ticker" id="ticker"><span class="still">연병장에서 대기 중…</span></div>
+
+        <div class="btns">
+          <button class="btn start" id="startBtn">돌격 앞으로!</button>
+          <button class="btn lap" id="lapBtn" disabled>구보 기록</button>
+          <button class="btn reset" id="resetBtn">원위치!</button>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:14px">
+        <div class="log-title"><span>구보 기록부</span><small>Space · L · R</small></div>
+        <ul class="laps" id="laps"><li class="empty" style="display:block">아직 기록이 없다. 뛰어라!</li></ul>
+      </div>
+
+      <details class="setup panel">
+        <summary>내 기수 설정 (선택)</summary>
+        <div class="row"><label for="inCls">기수</label><input id="inCls" type="number" min="1" inputmode="numeric" placeholder="예: 1234"></div>
+        <div class="row"><label for="inEnl">입대일</label><input id="inEnl" type="date"></div>
+        <div class="row"><label for="inDis">전역일</label><input id="inDis" type="date"></div>
+        <button class="btn save" id="saveRank">저장</button>
+      </details>
+    </div>
+  </div>
+</div>
+
+<!-- 기합 이벤트 오버레이 -->
+<div id="kiap" aria-hidden="true">
+  <div class="glow"></div><div class="lines"></div>
+  <div class="txt">기합!!!!!!!</div>
+</div>
+
+<script>
+/* =========================================================
+   10. 설정값 (여기만 고치면 된다)
+   ========================================================= */
+// 기합 이벤트가 터지는 시간(초). 예: [30, 60, 300, 600]
+const KIAP_TIMES = [60, 300, 600];
+const KIAP_DURATION = 1800; // 기합 연출 길이(ms)
+const STORAGE_KEY = 'marine-stopwatch-v1';
+const SLOGANS = ['필승!', '악!', '한 번 해병은 영원한 해병!', '누가 해병대 가래?', '빨간 명찰의 자부심!'];
+const MEMORIES = ['천자봉 행군', 'IBS 고무보트', '상륙기습훈련', '각개전투', '아침 점호', '연병장 구보',
+  '포항 훈련단', '김포', '백령도', '연평도', '빨간 명찰 수여식', '기수 열외 없는 단결'];
+
+/* =========================================================
+   11. 요소 / 상태
+   ========================================================= */
+const $ = id => document.getElementById(id);
+const el = { time: $('time'), ticker: $('ticker'), start: $('startBtn'), lap: $('lapBtn'), reset: $('resetBtn'),
+  laps: $('laps'), bubble: $('bubble'), char: $('char'), slogan: $('sloganPop'), kiap: $('kiap'),
+  mute: $('muteBtn'), badge: $('rankBadge'), stage: $('stage') };
+
+let running = false;
+let accum = 0;        // 정지 시점까지 누적된 경과 시간(ms)
+let startPerf = 0;    // 마지막 시작 시점의 performance.now()
+let laps = [];        // {split, total}
+let lastLapTotal = 0;
+let fired = new Set();// 이미 터진 기합 시간
+let muted = false;
+let kiapUntil = 0;
+let tickerIdx = -1;
+let rafId = 0;
+
+const elapsed = () => running ? accum + (performance.now() - startPerf) : accum;
+
+/* =========================================================
+   12. 시간 표시
+   ========================================================= */
+const pad = (n, l = 2) => String(n).padStart(l, '0');
+function fmtParts(ms) {
+  const cs = Math.floor(ms / 10) % 100, s = Math.floor(ms / 1000) % 60;
+  const m = Math.floor(ms / 60000) % 60, h = Math.floor(ms / 3600000);
+  return { main: h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`, cs: '.' + pad(cs) };
+}
+const fmt = ms => { const p = fmtParts(ms); return p.main + p.cs; };
+function renderTime(ms) {
+  const p = fmtParts(ms);
+  el.time.innerHTML = `${p.main}<span class="cs">${p.cs}</span>`;
+}
+
+/* =========================================================
+   13. 캐릭터 상태 / 이미지 교체
+   ========================================================= */
+const imgOk = { idle: false, run: false, shout: false };
+document.querySelectorAll('.char img').forEach(img => {
+  const st = img.dataset.state;
+  img.addEventListener('load', () => { imgOk[st] = true; img.classList.add('show'); applyChar(); });
+  img.addEventListener('error', () => { imgOk[st] = false; img.classList.remove('show'); applyChar(); });
+  if (img.complete && img.naturalWidth) { imgOk[st] = true; img.classList.add('show'); }
+});
+let charState = 'idle';
+function setChar(st) { charState = st; applyChar(); }
+function applyChar() {
+  el.char.dataset.state = charState;
+  // 현재 상태의 이미지가 있으면 이미지, 없으면 SVG
+  el.char.classList.toggle('use-img', imgOk[charState]);
+  document.querySelectorAll('.char img').forEach(i => { i.style.display = (i.dataset.state === charState && imgOk[charState]) ? 'block' : 'none'; });
+  el.bubble.style.display = charState === 'shout' ? 'none' : '';
+  el.bubble.textContent = charState === 'run' ? '강한 자는 말이 필요 없다.' : '너가 선택한 해병대다!';
+}
+function baseState() { return running ? 'run' : 'idle'; }
+
+/* =========================================================
+   14. 효과음 (Web Audio API, 외부 음원 없음)
+   ========================================================= */
+let actx = null;
+function ctx() {
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (actx && actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function tone(type, f0, f1, t0, dur, vol) {
+  const a = ctx(); if (!a || muted) return;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, a.currentTime + t0);
+  if (f1) o.frequency.exponentialRampToValueAtTime(f1, a.currentTime + t0 + dur);
+  g.gain.setValueAtTime(0.0001, a.currentTime + t0);
+  g.gain.exponentialRampToValueAtTime(vol, a.currentTime + t0 + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + t0 + dur);
+  o.connect(g).connect(a.destination); o.start(a.currentTime + t0); o.stop(a.currentTime + t0 + dur + 0.05);
+}
+function sfxBugle() { // 짧은 나팔 상승음 (도-미-솔-도)
+  [[392, 0], [494, .13], [587, .26], [784, .4]].forEach(([f, t]) => {
+    tone('sawtooth', f, null, t, t === .4 ? .45 : .14, .13);
+    tone('square', f * 2, null, t, t === .4 ? .45 : .14, .04);
+  });
+}
+function sfxWhistle() { // 호루라기 "삑!"
+  const a = ctx(); if (!a || muted) return;
+  const o = a.createOscillator(), lfo = a.createOscillator(), lg = a.createGain(), g = a.createGain();
+  o.type = 'sine'; o.frequency.value = 2900;
+  lfo.frequency.value = 38; lg.gain.value = 140; lfo.connect(lg).connect(o.frequency);
+  g.gain.setValueAtTime(0.0001, a.currentTime);
+  g.gain.exponentialRampToValueAtTime(.25, a.currentTime + .02);
+  g.gain.setValueAtTime(.25, a.currentTime + .22);
+  g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + .3);
+  o.connect(g).connect(a.destination); o.start(); lfo.start(); o.stop(a.currentTime + .35); lfo.stop(a.currentTime + .35);
+}
+function sfxDrum() { // 낮고 굵은 북소리 3연타
+  [0, .28, .56].forEach((t, i) => {
+    tone('sine', 140, 40, t, .4, i === 2 ? .9 : .7);
+    tone('triangle', 90, 35, t, .3, .4);
+  });
+}
+
+/* =========================================================
+   15. 기합 이벤트
+   ========================================================= */
+let kiapTimer = 0;
+function kiap() {
+  el.kiap.classList.add('on'); document.body.classList.add('shake');
+  setChar('shout'); sfxDrum();
+  if (navigator.vibrate) { try { navigator.vibrate([80, 40, 120]); } catch (e) {} }
+  clearTimeout(kiapTimer);
+  kiapTimer = setTimeout(() => {
+    el.kiap.classList.remove('on'); document.body.classList.remove('shake'); setChar(baseState());
+  }, KIAP_DURATION);
+}
+function checkKiap(ms) {
+  for (const t of KIAP_TIMES) {
+    if (ms >= t * 1000 && !fired.has(t)) {
+      fired.add(t);
+      if (ms - t * 1000 < 5000) kiap(); // 오래 지난 뒤 복귀한 경우엔 조용히 넘어감
+    }
+  }
+}
+
+/* =========================================================
+   16. 추억 문구 (10초마다 교체)
+   ========================================================= */
+function updateTicker(ms, force) {
+  const idx = Math.floor(ms / 10000);
+  if (idx === tickerIdx && !force) return;
+  tickerIdx = idx;
+  const span = document.createElement('span');
+  span.className = 'run'; span.textContent = '★ ' + MEMORIES[idx % MEMORIES.length] + ' ★';
+  el.ticker.innerHTML = ''; el.ticker.appendChild(span);
+}
+function stillTicker(text) {
+  el.ticker.innerHTML = `<span class="still">${text}</span>`; tickerIdx = -1;
+}
+
+/* =========================================================
+   17. 시작 / 정지 / 랩 / 리셋
+   ========================================================= */
+function loop() {
+  const ms = elapsed();
+  renderTime(ms); checkKiap(ms); updateTicker(ms);
+  rafId = requestAnimationFrame(loop);
+}
+function start() {
+  if (running) return;
+  running = true; startPerf = performance.now();
+  el.start.textContent = '정지!'; el.start.classList.add('running'); el.lap.disabled = false;
+  if (!kiapTimer || !el.kiap.classList.contains('on')) setChar('run');
+  sfxBugle(); showSlogan();
+  cancelAnimationFrame(rafId); rafId = requestAnimationFrame(loop);
+  tickerIdx = -1; save();
+}
+function pause() {
+  if (!running) return;
+  accum = elapsed(); running = false; cancelAnimationFrame(rafId);
+  el.start.textContent = '돌격 앞으로!'; el.start.classList.remove('running'); el.lap.disabled = true;
+  renderTime(accum); setChar('idle'); stillTicker('정지! 숨 고르는 중…'); save();
+}
+function toggle() { running ? pause() : start(); }
+function lap() {
+  if (!running) return;
+  const t = elapsed();
+  laps.push({ split: t - lastLapTotal, total: t }); lastLapTotal = t;
+  renderLaps(); sfxWhistle(); setTimeout(kiap, 120); save();
+}
+function reset() {
+  running = false; cancelAnimationFrame(rafId);
+  accum = 0; laps = []; lastLapTotal = 0; fired = new Set(); tickerIdx = -1;
+  clearTimeout(kiapTimer); el.kiap.classList.remove('on'); document.body.classList.remove('shake');
+  el.start.textContent = '돌격 앞으로!'; el.start.classList.remove('running'); el.lap.disabled = true;
+  renderTime(0); renderLaps(); setChar('idle'); stillTicker('연병장에서 대기 중…'); save();
+}
+function showSlogan() {
+  el.slogan.textContent = SLOGANS[Math.floor(Math.random() * SLOGANS.length)];
+  el.slogan.classList.remove('go'); void el.slogan.offsetWidth; el.slogan.classList.add('go');
+}
+
+/* =========================================================
+   18. 구보 기록부
+   ========================================================= */
+function renderLaps() {
+  if (!laps.length) { el.laps.innerHTML = '<li class="empty" style="display:block">아직 기록이 없다. 뛰어라!</li>'; return; }
+  const sp = laps.map(l => l.split);
+  const best = Math.min(...sp), worst = Math.max(...sp);
+  const useTag = laps.length >= 2 && best !== worst;
+  el.laps.innerHTML = laps.map((l, i) => {
+    let tag = '';
+    if (useTag && l.split === best) tag = '<span class="tag best">특급전사</span>';
+    else if (useTag && l.split === worst) tag = '<span class="tag worst">열외 대상</span>';
+    return `<li><span class="no">${i + 1}회</span><span class="sp">${fmt(l.split)}</span><span class="tt">${fmt(l.total)}</span>${tag}</li>`;
+  }).reverse().join('');
+}
+
+/* =========================================================
+   19. 저장 / 복원 (localStorage)
+   ========================================================= */
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      elapsed: elapsed(), running, savedAt: Date.now(), laps, lastLapTotal, fired: [...fired], muted
+    }));
+  } catch (e) {}
+}
+function restore() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) {}
+  if (!d) return;
+  muted = !!d.muted;
+  laps = Array.isArray(d.laps) ? d.laps : []; lastLapTotal = d.lastLapTotal || 0; fired = new Set(d.fired || []);
+  accum = Number(d.elapsed) || 0;
+  if (d.running) { // 새로고침 중에도 시간은 흘렀다
+    accum += Math.max(0, Date.now() - (d.savedAt || Date.now()));
+    running = true; startPerf = performance.now();
+    el.start.textContent = '정지!'; el.start.classList.add('running'); el.lap.disabled = false;
+    setChar('run'); rafId = requestAnimationFrame(loop);
+  } else if (accum > 0) { stillTicker('정지! 숨 고르는 중…'); }
+  renderTime(elapsed()); renderLaps();
+}
+
+/* =========================================================
+   20. 내 기수 설정
+   ========================================================= */
+const RANK_KEY = 'marine-stopwatch-rank';
+function daysBetween(a, b) { return Math.floor((b - a) / 86400000); }
+function parseLocal(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
+function renderRank() {
+  let r = null;
+  try { r = JSON.parse(localStorage.getItem(RANK_KEY) || 'null'); } catch (e) {}
+  if (!r || (!r.cls && !r.enl)) { el.badge.classList.remove('on'); return; }
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const parts = [];
+  if (r.cls) parts.push(`${r.cls}기`);
+  if (r.dis && parseLocal(r.dis) <= today) parts.push(`전역 ${daysBetween(parseLocal(r.dis), today)}일`);
+  else if (r.enl) parts.push(`입대 ${daysBetween(parseLocal(r.enl), today) + 1}일째`);
+  el.badge.textContent = parts.join(' | '); el.badge.classList.toggle('on', parts.length > 0);
+}
+function loadRankInputs() {
+  try {
+    const r = JSON.parse(localStorage.getItem(RANK_KEY) || 'null'); if (!r) return;
+    $('inCls').value = r.cls || ''; $('inEnl').value = r.enl || ''; $('inDis').value = r.dis || '';
+  } catch (e) {}
+}
+$('saveRank').onclick = () => {
+  try { localStorage.setItem(RANK_KEY, JSON.stringify({ cls: $('inCls').value.trim(), enl: $('inEnl').value, dis: $('inDis').value })); } catch (e) {}
+  renderRank();
+};
+
+/* =========================================================
+   21. 음소거 / 이벤트 연결
+   ========================================================= */
+function renderMute() { el.mute.textContent = muted ? '🔇' : '🔊'; }
+el.mute.onclick = () => { muted = !muted; renderMute(); save(); if (!muted) ctx(); };
+el.start.onclick = toggle; el.lap.onclick = lap; el.reset.onclick = reset;
+document.addEventListener('keydown', e => {
+  if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  else if (e.key === 'l' || e.key === 'L' || e.key === 'ㅣ') lap();
+  else if (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ') reset();
+});
+// 탭으로 돌아오면 즉시 갱신 (시간은 performance.now()로 계산하므로 항상 정확)
+document.addEventListener('visibilitychange', () => { if (!document.hidden && running) renderTime(elapsed()); else save(); });
+window.addEventListener('beforeunload', save);
+setInterval(() => { if (running) save(); }, 2000);
+
+/* =========================================================
+   22. 시작
+   ========================================================= */
+restore(); renderMute(); applyChar(); loadRankInputs(); renderRank();
+</script>
+</body>
+</html>
